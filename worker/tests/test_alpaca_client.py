@@ -44,7 +44,6 @@ def test_default_client_is_paper_url():
     b = Broker("k", "s")
     raw = b.client._base_url
     assert str(getattr(raw, "value", raw)).rstrip("/") == ALPACA_PAPER_BASE_URL
-    b.assert_paper.__self__  # constructed without network
 
 
 def test_configure_sets_no_margin_and_no_shorting():
