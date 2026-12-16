@@ -108,7 +108,7 @@ class Pipeline:
             if src:
                 self.store.insert_news(src.id, it, dup_of=primary_id)
         for nid, it, src in new_primary[:MAX_SCORED_PER_RUN]:
-            ticker = resolve_ticker(it.tickers, None, it.headline, self._assets)
+            ticker = resolve_ticker(it.tickers, None, it.headline, self._assets, it.excerpt)
             if not ticker:
                 continue
             out = self.scorer.score(it.headline, it.excerpt, ticker, standing)

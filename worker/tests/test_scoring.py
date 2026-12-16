@@ -109,3 +109,11 @@ def test_gemini_provider_builds_request_and_parses_reply_with_zero_cost():
     sc = Scorer(llm, cost_cb=lambda **kw: costs.append(kw), spent_today=lambda: 0.0, budget=5.0)
     llm.complete = lambda *a, **k: ('{"material": false, "reason": "x"}', 10, 2)
     assert sc.score("h", "b", "AAPL", "") is None and costs[0]["usd"] == 0.0
+
+
+def test_resolve_ticker_rejects_tag_whose_company_is_not_in_the_story():
+    assets = {"MRVL": "Marvell Technology, Inc. Common Stock", "LUMT": "Lument Finance Trust"}
+    h = "Monteverde investigates proposed acquisition of Lument Finance Trust"
+    assert resolve_ticker(["MRVL"], None, h, assets) is None
+    assert resolve_ticker(["MRVL", "LUMT"], None, h, assets) == "LUMT"
+    assert resolve_ticker([], "MRVL", h, assets) is None

@@ -86,21 +86,26 @@ def compute_score(materiality: int, confidence: float, trust: float, corroborati
     return min(1.0, (materiality / 5.0) * confidence * trust * bonus)
 
 
-def resolve_ticker(tags: List[str], llm_guess: Optional[str], headline: str, assets: Dict[str, str]) -> Optional[str]:
-    """Source tags first; else an LLM guess. Every ticker must be an active tradable asset, and a guessed
-    ticker's company name must appear in the headline (prevents wrong-company mapping)."""
+def _name_in(name: str, text: str) -> bool:
+    words = [w for w in re.sub(r"[^a-z0-9 ]", "", name.lower()).split() if w not in ("the", "inc", "corp", "co", "ltd", "plc")]
+    t = re.sub(r"[^a-z0-9 ]", "", text.lower())
+    return bool(words) and words[0] in t
+
+
+def resolve_ticker(tags: List[str], llm_guess: Optional[str], headline: str, assets: Dict[str, str],
+                   excerpt: str = "") -> Optional[str]:
+    """Source tags first, then an LLM guess. A ticker must be an active tradable asset AND its company name must
+    appear in the headline or excerpt, so a loosely tagged story cannot open a position in the wrong company.
+    With several tags, the first one whose name matches wins."""
+    body = headline + " " + (excerpt or "")
     for t in tags:
-        if t.upper() in assets:
-            return t.upper()
+        t = t.upper()
+        if t in assets and _name_in(assets[t], body):
+            return t
     if tags:
         return None
     g = (llm_guess or "").upper()
-    if g in assets:
-        first = re.sub(r"[^a-z0-9 ]", "", assets[g].lower()).split()
-        h = re.sub(r"[^a-z0-9 ]", "", headline.lower())
-        if first and first[0] in h:
-            return g
-    return None
+    return g if g in assets and _name_in(assets[g], body) else None
 
 
 class AnthropicLLM:

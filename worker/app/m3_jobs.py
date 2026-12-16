@@ -46,7 +46,8 @@ class M3Jobs:
     def inbox_poll(self) -> int:
         h = InboxHandler(self.store, self.llm, self._send, self.s.authorised_sender, self._status, self._impact,
                          cost_cb=self.store.cost)
-        return poll_unseen(self.s.imap_host, self.s.mail_address, self.s.mail_app_password, h.handle)
+        return poll_unseen(self.s.imap_host, self.s.mail_address, self.s.mail_app_password, h.handle,
+                            only_from=self.s.authorised_sender if self.s.inbox_authorised_only else None)
 
     # -- F9 ----------------------------------------------------------------------------------
     def daily_report(self, kind: str = "daily") -> str:

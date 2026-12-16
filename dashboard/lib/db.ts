@@ -50,7 +50,7 @@ export const sources = () => sql`select name, kind, alpha, beta, trust from sour
 export const trustHistory = () => sql`select so.name, tu.outcome, tu.signal_id, tu.alpha_before, tu.alpha_after, tu.beta_before, tu.beta_after, tu.at
   from trust_updates tu join sources so on so.id = tu.source_id order by tu.at desc limit 30`;
 export const configs = () => sql`select version, settings_json, standing_instructions, effective_at, note from config_versions order by version desc`;
-export const emails = () => sql`select received_at, from_addr, subject, classification, action_taken from emails order by received_at desc limit 40`;
+export const emails = () => sql`select received_at, from_addr, subject, classification, action_taken from emails where classification is distinct from 'noise' order by received_at desc limit 40`;
 export const costs = () => sql`select to_char(date_trunc('day', at at time zone 'America/New_York'), 'YYYY-MM-DD') as day, kind, sum(usd)::float usd from cost_events group by 1, 2 order by 1 desc limit 30`;
 export const jobs = () => sql`select distinct on (job) job, started_at, status, error from job_runs order by job, started_at desc`;
 export const family = (token: string) => sql`select id, name, share_pct from families where token = ${token}`;

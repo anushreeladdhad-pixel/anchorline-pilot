@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import email
 import imaplib
+import socket
 from datetime import datetime, timezone
 from email import policy
 from email.utils import parsedate_to_datetime
-from typing import Callable, List
+from typing import Callable, List, Optional
 
 from inbox.handler import ParsedEmail
 
@@ -26,13 +27,18 @@ def parse_raw(raw: bytes) -> ParsedEmail:
         auto_submitted=str(msg.get("Auto-Submitted", "no")).lower() != "no" or "bulk" in str(msg.get("Precedence", "")).lower())
 
 
-def poll_unseen(host: str, user: str, password: str, handle: Callable[[ParsedEmail], str]) -> int:
+def poll_unseen(host: str, user: str, password: str, handle: Callable[[ParsedEmail], str],
+                only_from: Optional[str] = None, max_per_poll: int = 25) -> int:
+    """Handle unseen mail. `only_from` restricts the search to one sender: use it whenever the mailbox is not
+    dedicated to the pilot, so nobody else's mail is read, answered or marked as read."""
     n = 0
+    socket.setdefaulttimeout(30)
     with imaplib.IMAP4_SSL(host) as box:
         box.login(user, password)
         box.select("INBOX")
-        _, data = box.search(None, "UNSEEN")
-        for num in data[0].split():
+        crit = ["UNSEEN"] + (["FROM", '"%s"' % only_from] if only_from else [])
+        _, data = box.search(None, *crit)
+        for num in data[0].split()[:max_per_poll]:
             _, parts = box.fetch(num, "(BODY.PEEK[])")
             raw = parts[0][1]
             try:

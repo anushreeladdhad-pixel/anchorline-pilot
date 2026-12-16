@@ -27,6 +27,7 @@ class Settings(BaseModel):
     alert_email: str = ""
     sec_user_agent: str = ""
     port: int = 8080
+    inbox_authorised_only: bool = True   # True while the mailbox is shared with a person; False once it is dedicated
 
 
 def load_settings(env: Optional[dict] = None) -> Settings:
@@ -48,4 +49,5 @@ def load_settings(env: Optional[dict] = None) -> Settings:
         alert_email=e.get("ALERT_EMAIL", ""),
         sec_user_agent=e.get("SEC_USER_AGENT", ""),
         port=int(e.get("PORT", "8080")),
+        inbox_authorised_only=e.get("INBOX_DEDICATED", "0") != "1",
     )
