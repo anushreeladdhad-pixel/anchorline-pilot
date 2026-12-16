@@ -230,3 +230,13 @@ class Store:
         return dict(opened=opened, closed=closed, quiet=quiet, emails=emails, trust=trust,
                     changes=["%s (effective %s)" % (x["note"], x["eff"]) for x in changes],
                     cost={x["kind"]: x["usd"] for x in cost}, round_trips=rt, dues=dues)
+
+    def save_positions(self, rows) -> None:
+        """Mirror Alpaca positions (replace the whole set) for the dashboard."""
+        with self.e.begin() as c:
+            c.execute(text("delete from positions_live"))
+            for r in rows:
+                c.execute(text("insert into positions_live (ticker,qty,avg_entry_px,last_px,market_value,unrealized_pl) "
+                               "values (:t,:q,:a,:l,:m,:u)"),
+                          {"t": r.symbol, "q": float(r.qty), "a": float(r.avg_entry_price), "l": float(r.current_price),
+                           "m": float(r.market_value), "u": float(r.unrealized_pl)})

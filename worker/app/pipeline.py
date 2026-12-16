@@ -176,10 +176,30 @@ class Pipeline:
             gap_pct=gap, spread_pct=spread, quote_age_s=age)
 
     # --- R3 monitor, stops, reconcile, review exits (every 5 min) --------------------------
+    def mirror(self) -> None:
+        """Equity snapshot and live positions for the dashboard. Never allowed to break the monitor."""
+        try:
+            acct = self.broker.client.get_account()
+            pos = self.broker.positions()
+            if hasattr(self.store, "save_positions"):
+                self.store.save_positions(pos)
+            if hasattr(self.store, "snapshot_equity"):
+                spy = None
+                try:
+                    spy = float(self.broker.latest_quote("SPY").ask_price)
+                except Exception:
+                    pass
+                at = self.now().replace(second=0, microsecond=0)
+                self.store.snapshot_equity(at, float(acct.equity), float(acct.cash),
+                                           sum(float(p.market_value) for p in pos), spy)
+        except Exception:
+            log.exception("dashboard mirror failed")
+
     def risk_monitor(self) -> Dict[str, int]:
         m = self.market()
         _, cfg, _ = self.config()
         acts = self.reconcile(cfg)
+        self.mirror()
         if not m.is_open:
             return acts
         acct = self.broker.client.get_account()

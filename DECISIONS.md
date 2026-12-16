@@ -39,3 +39,10 @@ Format: date, decision, why, alternatives.
 27. **Report time.** The 09:00 ET job sends once per day (checked against `reports`), so a restart cannot send a duplicate. A `report_time_et` change is stored but the job time itself is fixed at 09:00 ET for the pilot.
 28. **Final report** is sent by `post_close` on 18 Dec.
 29. **Verified:** all new SQL was run against Supabase in a rolled-back transaction. Not verified live: IMAP polling, Anthropic calls, and sending the report (no DB password or Anthropic key yet).
+
+## Milestone 4
+
+30. **Dashboard** is a Next.js app in `dashboard/` that only reads the database (SELECT statements only, server-side, no Alpaca keys, no write path). Production URL: https://anchorline-dashboard-rho.vercel.app (routes `/`, `/karthik`, `/summary`, `/family/<token>`). Pages auto-refresh every 60 seconds and show IST and ET.
+31. **Live positions** are mirrored by the worker into `positions_live` and `equity_snapshots` every 5 minutes during market hours (migration 003), so the dashboard never needs broker access.
+32. **Summary status line** is computed, not typed: it says "All rules held" only if no live position is above 10%, cash is not negative and no position is past its exit date.
+33. **Unverified:** the uptime monitor (needs an account on a monitoring service) and the worker host. The worker currently runs on the developer's Mac.
