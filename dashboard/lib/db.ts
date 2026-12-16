@@ -1,8 +1,35 @@
 // Read-only data layer. Only SELECT statements exist in this file. Runs on the server only.
 import postgres from "postgres";
 
-const url = (process.env.DATABASE_URL || "").replace("postgresql+psycopg://", "postgresql://");
-export const sql = postgres(url, { max: 3, idle_timeout: 20, prepare: false, ssl: "require" });
+// Serverless: use the pooler in transaction mode (port 6543) so many short-lived instances share few DB connections.
+// The worker keeps the session-mode URL; only the dashboard is switched here.
+const url = (process.env.DATABASE_URL || "").replace("postgresql+psycopg://", "postgresql://").replace(".pooler.supabase.com:5432/", ".pooler.supabase.com:6543/");
+const make = () => postgres(url, { max: 3, idle_timeout: 5, max_lifetime: 120, connect_timeout: 10, prepare: false, ssl: "require" });
+let client: ReturnType<typeof make> = make();
+/** Throw away a connection that went stale while the serverless function was frozen. */
+function resetClient() { const old = client; client = make(); old.end({ timeout: 0 }).catch(() => {}); }
+// `sql` always points at the current client, so a reset is picked up everywhere.
+export const sql: ReturnType<typeof make> = new Proxy((() => {}) as any, {
+  apply: (_t, _this, args) => (client as any)(...args),
+  get: (_t, k) => (client as any)[k],
+});
+// A failed query must never crash the function; pages handle the error themselves.
+if (typeof process !== "undefined" && !(globalThis as any).__rej) { (globalThis as any).__rej = true; process.on("unhandledRejection", () => {}); }
+
+// Short in-memory cache that also shares in-flight queries, so many simultaneous visitors cost one DB round-trip.
+const TTL_MS = 15_000;
+const memo = new Map<string, { at: number; p: Promise<any> }>();
+function cached<A extends any[], R>(name: string, fn: (...a: A) => Promise<R>) {
+  return (...a: A): Promise<R> => {
+    const key = name + JSON.stringify(a);
+    const hit = memo.get(key);
+    if (hit && Date.now() - hit.at < TTL_MS) return hit.p;
+    const attempt = () => Promise.race([fn(...a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("db timeout")), 7000))]);
+    const p = attempt().catch(() => { resetClient(); return attempt(); }).catch((e) => { memo.delete(key); if (hit) return hit.p; throw e; });
+    memo.set(key, { at: Date.now(), p });
+    return p;
+  };
+}
 
 export const fmtMoney = (n: number | null | undefined) =>
   n == null ? "–" : (n < 0 ? "-" : "") + "$" + Math.abs(Number(n)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -15,12 +42,12 @@ export function both(d: Date | string | null | undefined): string {
   return `${f("Asia/Kolkata")} IST / ${f("America/New_York").slice(-5)} ET`;
 }
 
-export async function equityCurve() {
+async function _equityCurve() {
   const rows = await sql`select at, equity, spy_close from equity_snapshots order by at`;
   return rows.map((r) => ({ at: r.at as Date, equity: Number(r.equity), spy: r.spy_close == null ? null : Number(r.spy_close) }));
 }
 
-export async function liveState() {
+async function _liveState() {
   const [snap] = await sql`select at, equity, cash, positions_value from equity_snapshots order by at desc limit 1`;
   const positions = await sql`select p.ticker, p.qty, p.avg_entry_px, p.last_px, p.market_value, p.unrealized_pl, t.due_by, t.id trade_id
     from positions_live p left join trades t on t.ticker = p.ticker and t.closed_at is null order by p.market_value desc`;
@@ -36,7 +63,7 @@ export async function liveState() {
   };
 }
 
-export async function trades(limit = 200) {
+async function _trades(limit = 200) {
   return sql`select t.id, t.ticker, t.qty, t.entry_px, t.exit_px, t.opened_at, t.closed_at, t.exit_reason, t.pnl, t.due_by,
       s.id signal_id, s.event_type, s.score, s.rationale, n.headline, n.url, n.published_at, src.name source,
       (select json_agg(json_build_object('rule', r.rule_id, 'passed', r.passed, 'detail', r.detail) order by r.id) from risk_checks r where r.signal_id = s.id) checks
@@ -44,24 +71,24 @@ export async function trades(limit = 200) {
     order by t.opened_at desc nulls last limit ${limit}`;
 }
 
-export const rejected = () => sql`select s.ticker, s.score, s.decision, s.reject_reason, s.created_at, n.headline, n.url
+const _rejected = () => sql`select s.ticker, s.score, s.decision, s.reject_reason, s.created_at, n.headline, n.url
   from signals s join news_items n on n.id = s.news_item_id where s.decision in ('rejected','skipped') order by s.created_at desc limit 40`;
-export const sources = () => sql`select name, kind, alpha, beta, trust from sources order by name`;
-export const trustHistory = () => sql`select so.name, tu.outcome, tu.signal_id, tu.alpha_before, tu.alpha_after, tu.beta_before, tu.beta_after, tu.at
+const _sources = () => sql`select name, kind, alpha, beta, trust from sources order by name`;
+const _trustHistory = () => sql`select so.name, tu.outcome, tu.signal_id, tu.alpha_before, tu.alpha_after, tu.beta_before, tu.beta_after, tu.at
   from trust_updates tu join sources so on so.id = tu.source_id order by tu.at desc limit 30`;
-export const configs = () => sql`select version, settings_json, standing_instructions, effective_at, note from config_versions order by version desc`;
-export const emails = () => sql`select received_at, from_addr, subject, classification, action_taken from emails where classification is distinct from 'noise' order by received_at desc limit 40`;
-export const costs = () => sql`select to_char(date_trunc('day', at at time zone 'America/New_York'), 'YYYY-MM-DD') as day, kind, sum(usd)::float usd from cost_events group by 1, 2 order by 1 desc limit 30`;
-export const jobs = () => sql`select distinct on (job) job, started_at, status, error from job_runs order by job, started_at desc`;
-export const family = (token: string) => sql`select id, name, share_pct from families where token = ${token}`;
+const _configs = () => sql`select version, settings_json, standing_instructions, effective_at, note from config_versions order by version desc`;
+const _emails = () => sql`select received_at, from_addr, subject, classification, action_taken from emails where classification is distinct from 'noise' order by received_at desc limit 40`;
+const _costs = () => sql`select to_char(date_trunc('day', at at time zone 'America/New_York'), 'YYYY-MM-DD') as day, kind, sum(usd)::float usd from cost_events group by 1, 2 order by 1 desc limit 30`;
+const _jobs = () => sql`select distinct on (job) job, started_at, status, error from job_runs order by job, started_at desc`;
+const _family = (token: string) => sql`select id, name, share_pct from families where token = ${token}`;
 
-export const newsFeed = () => sql`select n.headline, n.url, n.published_at, n.tickers, src.name source,
+const _newsFeed = () => sql`select n.headline, n.url, n.published_at, n.tickers, src.name source,
     (select s.score from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) score,
     (select s.decision from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) decision,
     (select s.ticker from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) ticker
   from news_items n join sources src on src.id = n.source_id where n.dup_of is null order by n.ingested_at desc limit 14`;
 
-export async function funnel() {
+async function _funnel() {
   const [a] = await sql`select
     (select count(*)::int from news_items where ingested_at > now() - interval '24 hours') news,
     (select count(*)::int from signals where created_at > now() - interval '24 hours' and score is not null) scored,
@@ -69,3 +96,17 @@ export async function funnel() {
     (select count(*)::int from trades where opened_at > now() - interval '24 hours') traded`;
   return a as { news: number; scored: number; approved: number; traded: number };
 }
+
+export const equityCurve = cached("equityCurve", _equityCurve);
+export const liveState = cached("liveState", _liveState);
+export const trades = cached("trades", _trades);
+export const rejected = cached("rejected", _rejected);
+export const sources = cached("sources", _sources);
+export const trustHistory = cached("trustHistory", _trustHistory);
+export const configs = cached("configs", _configs);
+export const emails = cached("emails", _emails);
+export const costs = cached("costs", _costs);
+export const jobs = cached("jobs", _jobs);
+export const family = cached("family", _family);
+export const newsFeed = cached("newsFeed", _newsFeed);
+export const funnel = cached("funnel", _funnel);

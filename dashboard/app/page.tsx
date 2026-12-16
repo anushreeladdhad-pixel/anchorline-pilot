@@ -2,6 +2,7 @@ import { Page, Card, Section } from "../lib/ui";
 import { LivePanels } from "../lib/panels";
 import { liveState, fmtMoney, fmtPct } from "../lib/db";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 const steps: [string, string, string][] = [
   ["01", "Read the news", "Alpaca news, SEC filings and press-release wires are pulled in all day and de-duplicated."],

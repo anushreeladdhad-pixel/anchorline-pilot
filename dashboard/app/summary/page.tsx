@@ -2,6 +2,7 @@ import { Page, Card } from "../../lib/ui";
 import { LivePanels } from "../../lib/panels";
 import { liveState, trades, equityCurve, fmtMoney, fmtPct } from "../../lib/db";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export default async function Summary() {
   const [s, t, curve] = await Promise.all([liveState(), trades(500), equityCurve()]);

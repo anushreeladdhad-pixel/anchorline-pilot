@@ -2,6 +2,7 @@ import { Page, Card, Table, Curve, Section } from "../../lib/ui";
 import { LivePanels } from "../../lib/panels";
 import { liveState, trades, rejected, sources, trustHistory, configs, emails, costs, jobs, equityCurve, fmtMoney, fmtPct, both } from "../../lib/db";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 export default async function Karthik() {
   const [s, tr, rej, src, th, cfg, em, cost, jb, curve] = await Promise.all([liveState(), trades(), rejected(), sources(), trustHistory(), configs(), emails(), costs(), jobs(), equityCurve()]);
