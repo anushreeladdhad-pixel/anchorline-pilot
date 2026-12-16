@@ -7,7 +7,27 @@ const url = (process.env.DATABASE_URL || "").replace("postgresql+psycopg://", "p
 const make = () => postgres(url, { max: 3, idle_timeout: 5, max_lifetime: 120, connect_timeout: 10, prepare: false, ssl: "require" });
 let client: ReturnType<typeof make> = make();
 /** Throw away a connection that went stale while the serverless function was frozen. */
-function resetClient() { const old = client; client = make(); old.end({ timeout: 0 }).catch(() => {}); }
+let lastReset = 0;
+function resetClient() {
+  if (Date.now() - lastReset < 3000) return;   // parallel queries must not keep destroying each other's connection
+  lastReset = Date.now();
+  const old = client; client = make();
+  try { old.end({ timeout: 0 }).catch(() => {}); } catch {}
+}
+// One cheap query checks (and if needed replaces) the connection before a page fans out many queries.
+let warmP: Promise<void> | null = null, warmAt = 0;
+function warm(): Promise<void> {
+  if (!warmP || Date.now() - warmAt > 20_000) {
+    warmAt = Date.now();
+    warmP = (async () => {
+      for (let i = 0; i < 3; i++) {
+        try { await Promise.race([(client as any)`select 1`, new Promise((_, rej) => setTimeout(() => rej(new Error("warm timeout")), 4000))]); return; }
+        catch { lastReset = 0; resetClient(); }
+      }
+    })();
+  }
+  return warmP;
+}
 // `sql` always points at the current client, so a reset is picked up everywhere.
 export const sql: ReturnType<typeof make> = new Proxy((() => {}) as any, {
   apply: (_t, _this, args) => (client as any)(...args),
@@ -24,7 +44,7 @@ function cached<A extends any[], R>(name: string, fn: (...a: A) => Promise<R>) {
     const key = name + JSON.stringify(a);
     const hit = memo.get(key);
     if (hit && Date.now() - hit.at < TTL_MS) return hit.p;
-    const attempt = () => Promise.race([fn(...a), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("db timeout")), 7000))]);
+    const attempt = () => Promise.race([warm().then(() => fn(...a)), new Promise<never>((_, rej) => setTimeout(() => rej(new Error("db timeout")), 7000))]);
     const p = attempt().catch(() => { resetClient(); return attempt(); }).catch((e) => { memo.delete(key); if (hit) return hit.p; throw e; });
     memo.set(key, { at: Date.now(), p });
     return p;
