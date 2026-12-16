@@ -90,7 +90,16 @@ ul.views a{font-weight:600;font-size:16px}
 .rule.bad .tick{background:rgba(251,113,133,.15);color:var(--bad)}
 .banner{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:var(--warn);font-weight:600}
 @media(max-width:640px){.frow{grid-template-columns:100px 1fr 44px}}
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.curve .draw{stroke-dashoffset:0}.curve .fade{opacity:1}.ffill{transition:none}.funnel .ffill{width:var(--w)}.feed .item,.rule{opacity:1;transform:none}}
+
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;position:relative}
+.step{position:relative;display:flex;flex-direction:column;gap:8px;padding:18px;border-radius:16px;background:var(--panel);border:1px solid var(--line);transition:.3s;opacity:0;transform:translateY(20px)}
+.steps.in .step{animation:up .7s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i)*.15s)}
+.step:hover{transform:translateY(-6px);border-color:rgba(167,139,250,.5);box-shadow:0 18px 44px -16px rgba(167,139,250,.5)}
+.step .sn{font-size:28px;font-weight:700;background:linear-gradient(135deg,var(--acc),var(--acc2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.step b{font-size:15px}
+.hero h1{background-size:200% auto;animation:shine 7s linear infinite}
+@keyframes shine{to{background-position:200% center}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.curve .draw{stroke-dashoffset:0}.curve .fade{opacity:1}.ffill{transition:none}.funnel .ffill{width:var(--w)}.feed .item,.rule,.step{opacity:1;transform:none}}
 @media (max-width:640px){main{padding:0 14px 50px}th,td{padding:8px 10px}nav.top a{padding:6px 9px}.brand span.t{display:none}}
 `;
 
