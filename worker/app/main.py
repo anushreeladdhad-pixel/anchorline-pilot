@@ -48,6 +48,7 @@ def main() -> int:
     sched = build_scheduler(JobRecorder(engine), is_trading_day, funcs, on_error)
     sched.start()
     start_heartbeat_server(s.port, sched)
+    _keep_awake(sched)
     log.info("scheduler started with %d jobs; heartbeat on :%d", len(sched.get_jobs()), s.port)
     try:
         while True:
@@ -120,3 +121,21 @@ def clock_et_date(broker: Broker):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def _keep_awake(sched) -> None:
+    """On Render's free plan the service sleeps after 15 min without inbound web traffic.
+    Pinging our own public URL every 10 min keeps it awake. No-op when not on Render."""
+    import os
+    url = os.environ.get("RENDER_EXTERNAL_URL")
+    if not url:
+        return
+    import httpx
+
+    def ping() -> None:
+        try:
+            httpx.get(url.rstrip("/") + "/health", timeout=20)
+        except Exception as exc:  # never let a failed ping affect trading jobs
+            logging.getLogger("worker").warning("keep-awake ping failed: %s", exc)
+
+    sched.add_job(ping, "interval", minutes=10, id="keep_awake", max_instances=1, coalesce=True)
