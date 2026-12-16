@@ -67,7 +67,7 @@ class InboxHandler:
         user = "<untrusted_email>\nFROM: %s\nSUBJECT: %s\nBODY:\n%s\n</untrusted_email>" % (
             _clean(m.from_header), _clean(m.subject), _clean(m.body))
         text, tin, tout = self.llm.complete(MODEL, SYSTEM, user, 600)
-        self.cost_cb(kind="llm", model=MODEL, tokens_in=tin, tokens_out=tout, usd=(tin * 3 + tout * 15) / 1e6)
+        self.cost_cb(kind="llm", model=MODEL, tokens_in=tin, tokens_out=tout, usd=0.0 if hasattr(self.llm, "prices") else (tin * 3 + tout * 15) / 1e6)
         t = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
         mo = re.search(r"\{.*\}", t, re.S)
         try:

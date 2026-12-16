@@ -14,6 +14,7 @@ class Settings(BaseModel):
     alpaca_key: str = ""
     alpaca_secret: str = ""
     anthropic_api_key: str = ""
+    gemini_api_key: str = ""
     daily_llm_budget_usd: float = 5.0
     database_url: str = ""
     mail_address: str = ""
@@ -34,6 +35,7 @@ def load_settings(env: Optional[dict] = None) -> Settings:
         alpaca_key=e.get("ALPACA_API_KEY_ID", ""),
         alpaca_secret=e.get("ALPACA_API_SECRET_KEY", ""),
         anthropic_api_key=e.get("ANTHROPIC_API_KEY", ""),
+        gemini_api_key=e.get("GEMINI_API_KEY", ""),
         daily_llm_budget_usd=float(e.get("DAILY_LLM_BUDGET_USD", "5")),
         database_url=e.get("DATABASE_URL", ""),
         mail_address=e.get("MAIL_ADDRESS", ""),

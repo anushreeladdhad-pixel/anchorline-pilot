@@ -65,7 +65,7 @@ def build_trading_funcs(s, broker, engine):
     from app.store import Store
     from execution.executor import Executor
     from ingest.fetch import fetch_alpaca_news, fetch_edgar, fetch_wires
-    from signals.scoring import AnthropicLLM, Scorer
+    from signals.scoring import AnthropicLLM, GeminiLLM, Scorer
     from datetime import datetime, timedelta, timezone
 
     last_alert = {}
@@ -85,19 +85,19 @@ def build_trading_funcs(s, broker, engine):
         return {}, lambda name, err: alert("job %s failed: %s" % (name, err))
     store = Store(engine)
     scorer = None
-    if s.anthropic_api_key:
-        scorer = Scorer(AnthropicLLM(s.anthropic_api_key), cost_cb=store.cost,
+    llm = AnthropicLLM(s.anthropic_api_key) if s.anthropic_api_key else (GeminiLLM(s.gemini_api_key) if s.gemini_api_key else None)
+    if llm:
+        scorer = Scorer(llm, cost_cb=store.cost,
                         spent_today=lambda: store.spent_since(datetime.now(timezone.utc).replace(hour=0, minute=0, second=0)),
                         budget=s.daily_llm_budget_usd)
     else:
-        log.warning("ANTHROPIC_API_KEY not set: no scoring, so no new entries (exits still run)")
+        log.warning("no ANTHROPIC_API_KEY or GEMINI_API_KEY: no scoring, so no new entries (exits still run)")
     fetchers = [lambda: fetch_alpaca_news(s.alpaca_key, s.alpaca_secret, datetime.now(timezone.utc) - timedelta(hours=18)),
                 lambda: fetch_edgar(s.sec_user_agent), fetch_wires]
     ex = Executor(broker, store)
     pipe = Pipeline(broker, store, ex, scorer=scorer, fetchers=fetchers, alert=alert)
     from app.m3_jobs import M3Jobs
     import os
-    llm = AnthropicLLM(s.anthropic_api_key) if s.anthropic_api_key else None
     m3 = M3Jobs(s, broker, store, llm, dashboard_url=os.environ.get("DASHBOARD_URL", ""), pipe=pipe)
     funcs = {
         "inbox_poll": m3.inbox_poll if (llm and s.mail_address and s.mail_app_password) else None,

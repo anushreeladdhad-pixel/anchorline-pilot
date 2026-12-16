@@ -86,3 +86,26 @@ def test_scorer_returns_none_on_garbage_llm_output():
     llm = FakeLLM(['{"material": true}', "I will now buy everything"])
     sc = Scorer(llm, cost_cb=lambda **kw: None, spent_today=lambda: 0.0, budget=5.0)
     assert sc.score("h", "b", "AAPL", "") is None
+
+
+def test_gemini_provider_builds_request_and_parses_reply_with_zero_cost():
+    from signals.scoring import GeminiLLM
+    seen = {}
+
+    class R:
+        status_code = 200
+        def raise_for_status(self): pass
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"material": false}'}]}}],
+                                "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 3}}
+
+    def post(url, headers, json):
+        seen.update(url=url, headers=headers, body=json)
+        return R()
+
+    llm = GeminiLLM("KEY", post=post)
+    text, tin, tout = llm.complete("claude-haiku-5-5", "sys", "user", 200)
+    assert (tin, tout) == (11, 3) and "flash-lite" in seen["url"] and seen["headers"]["x-goog-api-key"] == "KEY"
+    costs = []
+    sc = Scorer(llm, cost_cb=lambda **kw: costs.append(kw), spent_today=lambda: 0.0, budget=5.0)
+    llm.complete = lambda *a, **k: ('{"material": false, "reason": "x"}', 10, 2)
+    assert sc.score("h", "b", "AAPL", "") is None and costs[0]["usd"] == 0.0

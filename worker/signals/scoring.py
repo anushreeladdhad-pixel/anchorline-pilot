@@ -115,13 +115,45 @@ class AnthropicLLM:
         return text, r.usage.input_tokens, r.usage.output_tokens
 
 
+class GeminiLLM:
+    """Free-tier alternative provider (Google AI Studio). Same interface as AnthropicLLM; tiers map by model name."""
+    FAST = STRONG = "gemini-3.5-flash-lite"   # gemini-3.5-flash "thinks" for ~35 s per call: too slow for a 5-minute loop
+    prices = {}   # free tier: every call costs 0 USD
+
+    def __init__(self, api_key: str, post=None):
+        import httpx
+        self.key = api_key
+        self._post = post or (lambda url, headers, json: httpx.post(url, headers=headers, json=json, timeout=30))
+
+    def complete(self, model: str, system: str, user: str, max_tokens: int):
+        name = self.FAST if "haiku" in model or "lite" in model else self.STRONG
+        import time as _t
+        body = ({"systemInstruction": {"parts": [{"text": system}]},
+                        "contents": [{"role": "user", "parts": [{"text": user}]}],
+                        "generationConfig": {"maxOutputTokens": max(max_tokens, 1024), "temperature": 0,
+                                             "responseMimeType": "application/json"}})
+        url = "https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent" % name
+        hdrs = {"x-goog-api-key": self.key, "Content-Type": "application/json"}
+        for attempt in range(3):   # free tier returns 429/503 under load: back off and retry
+            r = self._post(url, hdrs, body)
+            if r.status_code not in (429, 500, 503) or attempt == 2:
+                break
+            _t.sleep(2 * (attempt + 1))
+        r.raise_for_status()
+        j = r.json()
+        parts = (j.get("candidates") or [{}])[0].get("content", {}).get("parts", [])
+        text = "".join(p.get("text", "") for p in parts)
+        u = j.get("usageMetadata", {})
+        return text, int(u.get("promptTokenCount", 0)), int(u.get("candidatesTokenCount", 0))
+
+
 class Scorer:
     def __init__(self, llm, cost_cb: Callable[..., None], spent_today: Callable[[], float], budget: float):
         self.llm, self.cost_cb, self.spent_today, self.budget = llm, cost_cb, spent_today, budget
 
     def _call(self, model: str, prompt: Dict[str, str], max_tokens: int):
         text, tin, tout = self.llm.complete(model, prompt["system"], prompt["user"], max_tokens)
-        pi, po = PRICES.get(model, (3.0, 15.0))
+        pi, po = getattr(self.llm, "prices", PRICES).get(model, (0.0, 0.0) if hasattr(self.llm, "prices") else (3.0, 15.0))
         self.cost_cb(kind="llm", model=model, tokens_in=tin, tokens_out=tout, usd=(tin * pi + tout * po) / 1e6)
         return text
 
@@ -136,4 +168,7 @@ class Scorer:
             return _parse(self._call(model, build_prompt(headline, excerpt, ticker, standing), 500), ScoreOut)
         except ValueError as exc:
             log.warning("unusable model output for %s: %s", ticker, exc)
+            return None
+        except Exception as exc:   # network error, timeout, rate limit: degrade to no trade, never crash the job
+            log.warning("LLM call failed for %s: %s", ticker, exc)
             return None

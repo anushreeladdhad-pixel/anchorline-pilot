@@ -175,5 +175,10 @@ class Broker:
         return list(self.client.get_all_positions())
 
     def assets(self) -> List[Any]:
-        from alpaca.trading.enums import AssetClass, AssetStatus
-        return list(self.client.get_all_assets(GetAssetsRequest(status=AssetStatus.ACTIVE, asset_class=AssetClass.US_EQUITY)))
+        """Active US equities. Raw JSON on purpose: alpaca-py's enums reject new exchanges (e.g. TXSE) and the
+        whole list fails to parse. OTC symbols are excluded here (F2 universe)."""
+        from types import SimpleNamespace
+        rows = self.client.get("/assets", {"status": "active", "asset_class": "us_equity"})
+        return [SimpleNamespace(symbol=r["symbol"], name=r.get("name") or "", tradable=bool(r.get("tradable")),
+                                exchange=r.get("exchange", ""))
+                for r in rows if r.get("exchange") != "OTC" and r.get("tradable")]
