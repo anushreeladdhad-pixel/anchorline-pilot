@@ -196,3 +196,28 @@ def test_exits_keep_working_when_scorer_missing():
                  opened_at=datetime(2026, 12, 18, 15, tzinfo=UTC), due_by=datetime(2026, 12, 18, tzinfo=UTC))
     p.time_stop_exits()
     assert b.pos["ACME"] == 0
+
+
+def test_signal_blocked_only_by_entry_window_stays_pending_then_trades():
+    """Regression: a 0.40-score signal seen at 09:40 ET was rejected for good because the window opens at 09:45."""
+    b, s, p = mk(h=9, m=40)
+    add_signal(s)
+    assert p.entry_window()["opened"] == 0
+    assert 1 not in s.decisions                       # still pending, not rejected
+    assert not [c for c in b.calls if c[0] == "buy"]
+    p._market_fn = lambda: market(10, 0)
+    p.now = lambda: datetime(2026, 12, 15, 15, 0, tzinfo=UTC)
+    assert p.entry_window()["opened"] == 1            # trades once the window opens
+    assert s.decisions[1][0] in ("approved", "resized")
+
+
+def test_wide_spread_is_retried_but_neutral_direction_is_final():
+    b = PBroker(); b.bid, b.ask = 90.0, 100.0         # ~10% spread, momentary
+    _, s, p = mk(broker=b)
+    add_signal(s)
+    p.entry_window()
+    assert 1 not in s.decisions
+    _, s2, p2 = mk()
+    add_signal(s2, direction="neutral")
+    p2.entry_window()
+    assert s2.decisions[1][0] == "rejected"

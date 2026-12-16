@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+import time
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from typing import Callable, Dict, List, Optional
 from zoneinfo import ZoneInfo
@@ -16,6 +17,9 @@ from risk.gate import (
     AccountState, GateConfig, MarketContext, Proposal, cap_trim_plan, due_by_date, evaluate, time_stop_positions,
 )
 from signals.scoring import compute_score, resolve_ticker
+
+# Failures that can clear within minutes. A signal that fails only these is kept pending, not rejected for good.
+TRANSIENT_RULES = frozenset({"WINDOW", "QUOTE"})
 
 log = logging.getLogger(__name__)
 ET = ZoneInfo("America/New_York")
@@ -135,13 +139,19 @@ class Pipeline:
             cfg = dataclasses.replace(cfg, min_score=max(cfg.score_floor, cfg.min_score - 0.05))
         if cfg.daily_trade_limit is not None and self.store.opened_today(day_start) >= cfg.daily_trade_limit:
             return {"opened": 0, "rejected": 0}
+        m_at = time.monotonic()
         for s in self.store.pending_signals(now - timedelta(hours=18)):
             try:
+                if time.monotonic() - m_at > 30:     # a long loop must not judge the window on a stale clock
+                    m, m_at, now = self.market(), time.monotonic(), self.now()
                 account = self._account()
                 prop = self._proposal(s, cfg, now)
                 decision = evaluate(prop, account, cfg, m)
                 self.store.risk_checks(s["signal_id"], decision.checks, version)
                 if decision.action == "reject":
+                    failed = {c.rule_id for c in decision.checks if not c.passed}
+                    if failed and failed <= TRANSIENT_RULES:
+                        continue   # only timing or a momentarily wide quote failed: stay pending, retry next run
                     self.store.decide(s["signal_id"], "rejected", decision.reason)
                     rejected += 1
                     continue

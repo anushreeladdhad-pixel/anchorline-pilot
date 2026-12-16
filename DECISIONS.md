@@ -46,3 +46,6 @@ Format: date, decision, why, alternatives.
 31. **Live positions** are mirrored by the worker into `positions_live` and `equity_snapshots` every 5 minutes during market hours (migration 003), so the dashboard never needs broker access.
 32. **Summary status line** is computed, not typed: it says "All rules held" only if no live position is above 10%, cash is not negative and no position is past its exit date.
 33. **Unverified:** the uptime monitor (needs an account on a monitoring service) and the worker host. The worker currently runs on the developer's Mac.
+
+## 2026-12-16 Entry rejections for timing or quote are retried, not final
+Found at the first market open: signals scoring 0.40 (e.g. UNH) were marked rejected because the entry-window job ran at 09:40 ET, before the window opens at 09:45, and a rejection is permanent. The job also held one market-clock reading for its whole loop (about 5 minutes for 70 signals). Now a signal that fails only WINDOW or QUOTE stays pending and is re-checked on the next 5-minute run, and the clock is refreshed every 30 s inside the loop. All other failures (score, direction, universe, gap, caps) remain final.
