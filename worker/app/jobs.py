@@ -26,8 +26,8 @@ def _stub(_name: str) -> Callable[[], None]:
     return run
 
 
-def build_job_specs() -> List[JobSpec]:
-    return [
+def build_job_specs(funcs: Optional[dict] = None) -> List[JobSpec]:
+    specs = [
         JobSpec("heartbeat", "Worker liveness record", interval_seconds=60, trading_days_only=False),
         JobSpec("news_ingest", "News stream and backfill ingest (F1)", interval_seconds=60, trading_days_only=False),
         JobSpec("inbox_poll", "Read mailbox every 2 minutes (F8)", interval_seconds=120, trading_days_only=False),
@@ -43,3 +43,6 @@ def build_job_specs() -> List[JobSpec]:
         JobSpec("post_close", "16:15 ET shadow-score, trust, equity snapshot, cost, link check",
                 cron=dict(hour=16, minute=15)),
     ]
+    funcs = funcs or {}
+    import dataclasses
+    return [dataclasses.replace(sp, func=funcs.get(sp.name, sp.func)) for sp in specs]

@@ -16,3 +16,16 @@ Format: date, decision, why, alternatives.
 10. **Family tokens** are two concatenated UUIDs (64 hex chars) generated in SQL, so they are not guessable.
 11. **Universe volume filter (PRD change proposed)**: compute 20-day average volume from delayed SIP daily bars (end at least 15 min old), not IEX bars; IEX volume is a small fraction of consolidated volume and would reject nearly everything.
 12. **Stops and extended hours (PRD change proposed)**: stop orders are not extended-hours eligible, so the 04:00 ET trim with limit orders is the only gap protection.
+
+## Milestone 2
+
+13. **Gate never loosens limits.** `GateConfig.from_settings` clamps the cap to 10%, entry size to the cap, trim trigger to 95% of the cap. Emailed config (R10) can tighten, never loosen, the pilot rules.
+14. **Score threshold.** `min_score` 0.30, hard `score_floor` 0.25. After 12:00 ET, if opened trades are under half the daily target, the pipeline lowers `min_score` by 0.05 but never below the floor (R5 vs R6).
+15. **EDGAR.** Forms 8-K, 6-K, 424B and SC 13D only. Form 4 is dropped for now: ~hundreds per hour, almost all non-events, and each would cost a triage call. Filings map to tickers via SEC's CIK file; unmapped filers are skipped.
+16. **Wires.** GlobeNewswire and PR Newswire RSS. Business Wire's feed URL was not verified, so it is left out. Fed and BLS macro items are not ingested: they are context only and never a trigger.
+17. **Gap filter.** Price at publication = first IEX 1-minute bar at or after the timestamp, else the prior SIP daily close. If neither exists the gap reads 0, so this filter is weaker on illiquid names (the volume and spread filters still apply).
+18. **Exit limits.** Exits are limit orders below the bid (0.5%, then 1%, then 2%, re-priced if unfilled). Limit-only matches the PRD note for 18 Dec quad witching.
+19. **Re-protection.** After a trim, the remaining shares get a fresh GTC OCO. In the 04:00 extended-hours trim, OCO cannot be placed, so protection is restored by the 09:30 reconcile and the 5-minute monitor.
+20. **ETFs.** Alpaca's asset record has no ETF flag. The universe relies on the volume and price filters plus the headline-name match; an explicit ETF name filter is a follow-up.
+21. **SQL.** Store SQL was run against the real Supabase project inside a rolled-back transaction (insert news/signal/risk check/trade/close/cost all valid).
+22. **Not yet verified live:** order placement against Alpaca (market closed when written; needs `RUN_PAPER_ORDER_TESTS=1` during market hours), and the scoring prompts against the real Anthropic API (no key yet).

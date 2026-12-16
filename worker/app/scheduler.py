@@ -41,7 +41,8 @@ class JobRecorder:
             )
 
 
-def run_job(spec: JobSpec, recorder: JobRecorder, is_trading_day: Callable[[], bool]) -> str:
+def run_job(spec: JobSpec, recorder: JobRecorder, is_trading_day: Callable[[], bool],
+            on_error: Optional[Callable[[str, str], None]] = None) -> str:
     """Run one job with logging. Returns 'ok', 'skipped' or 'error'."""
     if spec.trading_days_only:
         try:
@@ -57,18 +58,24 @@ def run_job(spec: JobSpec, recorder: JobRecorder, is_trading_day: Callable[[], b
     except Exception as exc:  # noqa: BLE001
         log.exception("job %s failed", spec.name)
         recorder.finish(run_id, "error", str(exc)[:2000])
+        if on_error:
+            try:
+                on_error(spec.name, str(exc))
+            except Exception:  # noqa: BLE001
+                log.exception("alert failed for %s", spec.name)
         return "error"
 
 
-def build_scheduler(recorder: JobRecorder, is_trading_day: Callable[[], bool]) -> BackgroundScheduler:
+def build_scheduler(recorder: JobRecorder, is_trading_day: Callable[[], bool], funcs: Optional[dict] = None,
+                    on_error: Optional[Callable[[str, str], None]] = None) -> BackgroundScheduler:
     sched = BackgroundScheduler(timezone="UTC")
-    for spec in build_job_specs():
+    for spec in build_job_specs(funcs):
         if spec.interval_seconds:
             trigger = IntervalTrigger(seconds=spec.interval_seconds)
         else:
             trigger = CronTrigger(day_of_week="mon-fri", timezone=ET, **spec.cron)
         sched.add_job(
-            run_job, trigger, args=[spec, recorder, is_trading_day],
+            run_job, trigger, args=[spec, recorder, is_trading_day, on_error],
             id=spec.name, name=spec.name, max_instances=1, coalesce=True, misfire_grace_time=300,
         )
     return sched

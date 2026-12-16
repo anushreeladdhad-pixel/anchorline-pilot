@@ -44,7 +44,8 @@ def main() -> int:
         et_today = clock_et_date(broker)
         return len(broker.market_days(et_today, et_today)) > 0
 
-    sched = build_scheduler(JobRecorder(engine), is_trading_day)
+    funcs, on_error = build_trading_funcs(s, broker, engine)
+    sched = build_scheduler(JobRecorder(engine), is_trading_day, funcs, on_error)
     sched.start()
     start_heartbeat_server(s.port, sched)
     log.info("scheduler started with %d jobs; heartbeat on :%d", len(sched.get_jobs()), s.port)
@@ -54,6 +55,56 @@ def main() -> int:
     except KeyboardInterrupt:
         sched.shutdown()
     return 0
+
+
+def build_trading_funcs(s, broker, engine):
+    """Wire Milestone 2 job bodies. Without a database nothing can be audited, so trading jobs stay stubs."""
+    import time as _t
+    from app.mailer import send_email
+    from app.pipeline import Pipeline
+    from app.store import Store
+    from execution.executor import Executor
+    from ingest.fetch import fetch_alpaca_news, fetch_edgar, fetch_wires
+    from signals.scoring import AnthropicLLM, Scorer
+    from datetime import datetime, timedelta, timezone
+
+    last_alert = {}
+
+    def alert(msg: str) -> None:
+        log.error("ALERT %s", msg)
+        if not (s.alert_email and s.mail_address) or _t.time() - last_alert.get(msg, 0) < 3600:
+            return
+        last_alert[msg] = _t.time()
+        try:
+            send_email(s, s.alert_email, "Anchorline ALERT", msg)
+        except Exception:
+            log.exception("could not send alert email")
+
+    if engine is None:
+        log.warning("no DATABASE_URL: trading jobs disabled (stubs only)")
+        return {}, lambda name, err: alert("job %s failed: %s" % (name, err))
+    store = Store(engine)
+    scorer = None
+    if s.anthropic_api_key:
+        scorer = Scorer(AnthropicLLM(s.anthropic_api_key), cost_cb=store.cost,
+                        spent_today=lambda: store.spent_since(datetime.now(timezone.utc).replace(hour=0, minute=0, second=0)),
+                        budget=s.daily_llm_budget_usd)
+    else:
+        log.warning("ANTHROPIC_API_KEY not set: no scoring, so no new entries (exits still run)")
+    fetchers = [lambda: fetch_alpaca_news(s.alpaca_key, s.alpaca_secret, datetime.now(timezone.utc) - timedelta(hours=18)),
+                lambda: fetch_edgar(s.sec_user_agent), fetch_wires]
+    ex = Executor(broker, store)
+    pipe = Pipeline(broker, store, ex, scorer=scorer, fetchers=fetchers, alert=alert)
+    funcs = {
+        "news_ingest": (lambda: pipe.ingest_and_score()) if scorer else None,
+        "premarket_scan": (lambda: pipe.ingest_and_score()) if scorer else None,
+        "premarket_cap_check": pipe.premarket_cap_check,
+        "open_reconcile": pipe.reconcile,
+        "entry_window": pipe.entry_window,
+        "risk_monitor": pipe.risk_monitor,
+        "time_stop_exits": pipe.time_stop_exits,
+    }
+    return {k: v for k, v in funcs.items() if v}, lambda name, err: alert("job %s failed: %s" % (name, err))
 
 
 def clock_et_date(broker: Broker):
