@@ -1,5 +1,6 @@
 import React from "react";
-import { Refresher, CountUp, Reveal } from "./client";
+import { Refresher, CountUp, Reveal, MarketClock, Ticker, Funnel } from "./client";
+export { MarketClock, Ticker, Funnel };
 
 export const css = `
 :root{--bg:#070b12;--bg2:#0d1420;--panel:rgba(255,255,255,.04);--panel2:rgba(255,255,255,.07);--line:rgba(255,255,255,.09);
@@ -65,12 +66,36 @@ ul.views li:nth-child(2){animation-delay:.1s}ul.views li:nth-child(3){animation-
 ul.views li:hover{transform:translateY(-5px);border-color:rgba(167,139,250,.5);box-shadow:0 18px 44px -16px rgba(167,139,250,.5)}
 ul.views a{font-weight:600;font-size:16px}
 .chip{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;background:var(--panel2);border:1px solid var(--line)}
-@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.curve .draw{stroke-dashoffset:0}.curve .fade{opacity:1}}
+
+.clock{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-top:14px}
+.clock b{font-size:22px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:10px}.clock.open{border-color:rgba(52,211,153,.4);box-shadow:0 0 40px -18px rgba(52,211,153,.7)}
+.ticker{overflow:hidden;border:1px solid var(--line);border-radius:999px;background:var(--panel);margin-top:18px;mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.ticker .track{display:inline-flex;gap:36px;white-space:nowrap;padding:9px 0;animation:marq 70s linear infinite;color:var(--mut);font-size:12.5px}
+.ticker:hover .track{animation-play-state:paused}.ticker span{flex:none}@keyframes marq{to{transform:translateX(-50%)}}
+.funnel{display:grid;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.frow{display:grid;grid-template-columns:150px 1fr 60px;gap:14px;align-items:center}.flabel{color:var(--mut);font-size:13px}
+.fbar{height:12px;border-radius:99px;background:rgba(255,255,255,.06);overflow:hidden}
+.ffill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--acc),var(--acc2));box-shadow:0 0 18px rgba(96,165,250,.6);transition:width 1.4s cubic-bezier(.2,.8,.2,1) calc(var(--i)*.18s)}
+.funnel.in .ffill{width:var(--w)}.fnum{text-align:right;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1.3fr 1fr;gap:16px}@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.feed{display:grid;gap:8px}
+.feed .item{display:grid;grid-template-columns:1fr auto;gap:4px 12px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;transition:.25s;opacity:0;transform:translateX(-14px);animation:slidein .6s cubic-bezier(.2,.8,.2,1) forwards;animation-delay:calc(var(--i)*.06s)}
+.feed .item:hover{background:var(--panel2);transform:translateX(4px);border-color:rgba(96,165,250,.35)}
+@keyframes slidein{to{opacity:1;transform:none}}
+.feed .meta{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.score{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid var(--line);align-self:start;font-variant-numeric:tabular-nums}
+.score.hi{color:var(--ok);border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.1)}.score.mid{color:var(--warn);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+.rules{display:grid;gap:8px}.rule{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:13px;opacity:0;animation:slidein .5s forwards;animation-delay:calc(var(--i)*.07s)}
+.rule .tick{flex:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:12px;background:rgba(52,211,153,.15);color:var(--ok);box-shadow:0 0 0 0 rgba(52,211,153,.5);animation:pulse 2.6s infinite}
+.rule.bad .tick{background:rgba(251,113,133,.15);color:var(--bad)}
+.banner{margin-top:14px;padding:12px 16px;border-radius:12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.45);color:var(--warn);font-weight:600}
+@media(max-width:640px){.frow{grid-template-columns:100px 1fr 44px}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}.curve .draw{stroke-dashoffset:0}.curve .fade{opacity:1}.ffill{transition:none}.funnel .ffill{width:var(--w)}.feed .item,.rule{opacity:1;transform:none}}
 @media (max-width:640px){main{padding:0 14px 50px}th,td{padding:8px 10px}nav.top a{padding:6px 9px}.brand span.t{display:none}}
 `;
 
 export function Page({ title, sub, children, active }: { title: string; sub?: string; children: React.ReactNode; active?: string }) {
-  const links: [string, string][] = [["/", "Home"], ["/karthik", "Karthik"], ["/summary", "Summary"]];
+  const links: [string, string][] = [["/", "Home"], ["/karthik", "Karthik"], ["/summary", "Summary"], ["/demo", "Preview"]];
   return (
     <main>
       <style dangerouslySetInnerHTML={{ __html: css }} />

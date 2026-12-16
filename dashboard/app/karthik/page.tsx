@@ -1,4 +1,5 @@
 import { Page, Card, Table, Curve, Section } from "../../lib/ui";
+import { LivePanels } from "../../lib/panels";
 import { liveState, trades, rejected, sources, trustHistory, configs, emails, costs, jobs, equityCurve, fmtMoney, fmtPct, both } from "../../lib/db";
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,7 @@ export default async function Karthik() {
         <Card label="Cost, latest day" value={fmtMoney(dayCost)} />
         <Card label="Worker heartbeat" value={s.heartbeat ? both(s.heartbeat) : "none yet"} />
       </div>
+      <LivePanels guard={{ capOk: s.positions.every((p) => p.mv / s.equity <= 0.1), cashOk: s.cash >= 0, dueOk: s.positions.every((p) => !p.due_by || new Date(p.due_by).getTime() > Date.now() - 20 * 60 * 1000) }} />
       <Section>Equity curve vs SPY</Section>
       <Curve pts={curve} />
       <Section>Open positions</Section>

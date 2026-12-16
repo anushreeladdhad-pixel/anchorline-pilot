@@ -54,3 +54,18 @@ export const emails = () => sql`select received_at, from_addr, subject, classifi
 export const costs = () => sql`select to_char(date_trunc('day', at at time zone 'America/New_York'), 'YYYY-MM-DD') as day, kind, sum(usd)::float usd from cost_events group by 1, 2 order by 1 desc limit 30`;
 export const jobs = () => sql`select distinct on (job) job, started_at, status, error from job_runs order by job, started_at desc`;
 export const family = (token: string) => sql`select id, name, share_pct from families where token = ${token}`;
+
+export const newsFeed = () => sql`select n.headline, n.url, n.published_at, n.tickers, src.name source,
+    (select s.score from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) score,
+    (select s.decision from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) decision,
+    (select s.ticker from signals s where s.news_item_id = n.id order by s.score desc nulls last limit 1) ticker
+  from news_items n join sources src on src.id = n.source_id where n.dup_of is null order by n.ingested_at desc limit 14`;
+
+export async function funnel() {
+  const [a] = await sql`select
+    (select count(*)::int from news_items where ingested_at > now() - interval '24 hours') news,
+    (select count(*)::int from signals where created_at > now() - interval '24 hours' and score is not null) scored,
+    (select count(*)::int from signals where created_at > now() - interval '24 hours' and decision in ('approved','resized')) approved,
+    (select count(*)::int from trades where opened_at > now() - interval '24 hours') traded`;
+  return a as { news: number; scored: number; approved: number; traded: number };
+}

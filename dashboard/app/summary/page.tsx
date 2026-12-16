@@ -1,4 +1,5 @@
 import { Page, Card } from "../../lib/ui";
+import { LivePanels } from "../../lib/panels";
 import { liveState, trades, equityCurve, fmtMoney, fmtPct } from "../../lib/db";
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ export default async function Summary() {
         <Card label="Best trade" value={closed[0] ? `${closed[0].ticker} ${fmtMoney(Number(closed[0].pnl))}` : "–"} />
         <Card label="Worst trade" value={closed.length ? `${closed[closed.length - 1].ticker} ${fmtMoney(Number(closed[closed.length - 1].pnl))}` : "–"} />
       </div>
+      <LivePanels guard={{ capOk: overCap.length === 0, cashOk: s.cash >= 0, dueOk: overdue.length === 0 }} />
     </Page>
   );
 }
