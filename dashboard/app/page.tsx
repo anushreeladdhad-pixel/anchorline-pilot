@@ -2,14 +2,14 @@ import { Page } from "../lib/ui";
 export const dynamic = "force-dynamic";
 export default function Home() {
   return (
-    <Page title="Anchorline Capital: news-driven trading pilot" sub="Paper account only. No real money.">
-      <h2>Views</h2>
-      <ul>
-        <li><a href="/karthik">/karthik</a>: full view for the investment head: every trade with its news link, risk checks, source trust, conditions, emails, costs and job health.</li>
-        <li><a href="/summary">/summary</a>: one-screen read for the owner.</li>
-        <li>/family/&lt;token&gt;: each family's own share. The link is private to that family.</li>
+    <Page active="/" title="News-driven trading pilot" sub="An autonomous agent trades a $100,000 Alpaca paper account from live news. No real money.">
+      <h2 className="rv">Views</h2>
+      <ul className="views">
+        <li><a href="/karthik">Karthik</a><div className="mut" style={{ marginTop: 6 }}>Full view for the investment head: every trade with its news link, risk checks, source trust, conditions, emails, costs and job health.</div></li>
+        <li><a href="/summary">Summary</a><div className="mut" style={{ marginTop: 6 }}>One-screen read for the owner: value, returns versus SPY, round trips and whether every rule held.</div></li>
+        <li><span style={{ fontWeight: 600, fontSize: 16 }}>Family view</span><div className="mut" style={{ marginTop: 6 }}>Each family has its own private link, <span className="chip">/family/&lt;token&gt;</span>, showing only their share.</div></li>
       </ul>
-      <p className="mut">Read-only. This page shows no keys and cannot place orders.</p>
+      <p className="mut rv">Read-only. This site shows no keys and cannot place orders.</p>
     </Page>
   );
 }

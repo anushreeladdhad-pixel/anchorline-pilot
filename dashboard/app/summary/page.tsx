@@ -12,8 +12,8 @@ export default async function Summary() {
   const overdue = s.positions.filter((p) => p.due_by && new Date(p.due_by).getTime() < Date.now() - 20 * 60 * 1000);
   const ok = s.cash >= 0 && overCap.length === 0 && overdue.length === 0;
   return (
-    <Page title="Summary" sub="Anchorline Capital pilot, paper account.">
-      <h2 className={ok ? "ok" : "bad"}>{ok ? "All rules held." : "Rule check needs attention: " + [overCap.length ? "a position is above 10%" : "", overdue.length ? "a position is past its exit date" : "", s.cash < 0 ? "cash is negative" : ""].filter(Boolean).join(", ")}</h2>
+    <Page active="/summary" title="Summary" sub="Anchorline Capital pilot, paper account.">
+      <h2 className={"rv " + (ok ? "ok" : "bad")}>{ok ? "All rules held." : "Rule check needs attention: " + [overCap.length ? "a position is above 10%" : "", overdue.length ? "a position is past its exit date" : "", s.cash < 0 ? "cash is negative" : ""].filter(Boolean).join(", ")}</h2>
       <div className="cards">
         <Card label="Portfolio value" value={fmtMoney(s.equity)} />
         <Card label="Return since start" value={fmtPct(ret)} cls={ret >= 0 ? "ok" : "bad"} />

@@ -1,0 +1,24 @@
+# Render Blueprint: always-on trading worker (Docker). Secrets are set in the Render dashboard, never here.
+services:
+  - type: web
+    name: anchorline-worker
+    runtime: docker
+    dockerfilePath: ./worker/Dockerfile
+    dockerContext: .
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: DASHBOARD_URL
+        value: https://anchorline-dashboard-rho.vercel.app
+      - key: INBOX_DEDICATED
+        value: "0"
+      - {key: ALPACA_API_KEY_ID, sync: false}
+      - {key: ALPACA_API_SECRET_KEY, sync: false}
+      - {key: DATABASE_URL, sync: false}
+      - {key: GEMINI_API_KEY, sync: false}
+      - {key: MAIL_ADDRESS, sync: false}
+      - {key: MAIL_APP_PASSWORD, sync: false}
+      - {key: ALERT_EMAIL, sync: false}
