@@ -95,7 +95,14 @@ def build_trading_funcs(s, broker, engine):
                 lambda: fetch_edgar(s.sec_user_agent), fetch_wires]
     ex = Executor(broker, store)
     pipe = Pipeline(broker, store, ex, scorer=scorer, fetchers=fetchers, alert=alert)
+    from app.m3_jobs import M3Jobs
+    import os
+    llm = AnthropicLLM(s.anthropic_api_key) if s.anthropic_api_key else None
+    m3 = M3Jobs(s, broker, store, llm, dashboard_url=os.environ.get("DASHBOARD_URL", ""), pipe=pipe)
     funcs = {
+        "inbox_poll": m3.inbox_poll if (llm and s.mail_address and s.mail_app_password) else None,
+        "daily_report": m3.daily_report,
+        "post_close": m3.post_close,
         "news_ingest": (lambda: pipe.ingest_and_score()) if scorer else None,
         "premarket_scan": (lambda: pipe.ingest_and_score()) if scorer else None,
         "premarket_cap_check": pipe.premarket_cap_check,

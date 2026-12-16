@@ -29,3 +29,13 @@ Format: date, decision, why, alternatives.
 20. **ETFs.** Alpaca's asset record has no ETF flag. The universe relies on the volume and price filters plus the headline-name match; an explicit ETF name filter is a follow-up.
 21. **SQL.** Store SQL was run against the real Supabase project inside a rolled-back transaction (insert news/signal/risk check/trade/close/cost all valid).
 22. **Not yet verified live:** order placement against Alpaca (market closed when written; needs `RUN_PAPER_ORDER_TESTS=1` during market hours), and the scoring prompts against the real Anthropic API (no key yet).
+
+## Milestone 3
+
+23. **Trust updates happen on the 1-day shadow outcome.** One update per signal (weight 1, or 2 if the signal became a trade). The 3-day outcome is stored for the dashboard but does not update trust again, so a signal is never counted twice. Base price is the close on the signal's date; outcome is the close `horizon` trading days later, minus SPY.
+24. **Email classification is LLM-extract plus deterministic overlay.** The model only returns an intent and a patch. Who the sender is, whether authentication failed, what may be applied and whether to reply are decided in code (`inbox/handler.py`). Other senders are never replied to except a plain acknowledgement of a question (no portfolio details); unauthorised instructions get no reply, to avoid backscatter to a spoofed address.
+25. **Failed authentication.** Only an explicit `fail` for SPF, DKIM or DMARC counts. The change is held in `emails.action_taken` as `held:{json}`, a fresh message (not a reply) goes to squad_1, and an authenticated confirmation applies it.
+26. **Patch limits.** `inbox/patch.py` drops unknown keys and clamps values to the pilot rules (cap at most 10%, hold at most 3 days, reserve at least 0). Emailed changes can tighten limits but cannot break R2/R3/R4.
+27. **Report time.** The 09:00 ET job sends once per day (checked against `reports`), so a restart cannot send a duplicate. A `report_time_et` change is stored but the job time itself is fixed at 09:00 ET for the pilot.
+28. **Final report** is sent by `post_close` on 18 Dec.
+29. **Verified:** all new SQL was run against Supabase in a rolled-back transaction. Not verified live: IMAP polling, Anthropic calls, and sending the report (no DB password or Anthropic key yet).

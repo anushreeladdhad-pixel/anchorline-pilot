@@ -17,6 +17,7 @@ def send_email(
     text_body: str,
     html_body: Optional[str] = None,
     smtp_factory=None,
+    headers: Optional[dict] = None,
 ) -> str:
     """Send one message and return its Message-ID. smtp_factory is for tests."""
     msg = EmailMessage()
@@ -25,6 +26,8 @@ def send_email(
     msg["Subject"] = subject
     message_id = make_msgid(domain=settings.mail_address.split("@")[-1] or None)
     msg["Message-ID"] = message_id
+    for k, v in (headers or {}).items():
+        msg[k] = v
     msg.set_content(text_body)
     if html_body:
         msg.add_alternative(html_body, subtype="html")
